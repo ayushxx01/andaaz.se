@@ -1,9 +1,33 @@
-const base = import.meta.env.VITE_API_URL || 'http://localhost:5001';
+import { fetchAuthSession, signOut } from 'aws-amplify/auth';
+
+const base = (import.meta.env.VITE_API_URL || 'http://localhost:5001').replace(/\/+$/, '');
+
+async function accessToken(forceRefresh = false) {
+  const session = await fetchAuthSession({ forceRefresh });
+  const token = session.tokens?.accessToken?.toString();
+  if (!token) throw new Error('Please sign in again');
+  return token;
+}
 
 export async function api(path, options = {}) {
-  const response = await fetch(base + '/api' + path, {
-    ...options, headers: { 'Content-Type': 'application/json', ...options.headers },
-  });
+  async function request(forceRefresh = false) {
+    const token = await accessToken(forceRefresh);
+    return fetch(base + '/api' + path, {
+      ...options,
+      headers: { ...options.headers, 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    });
+  }
+
+  let response = await request();
+  if (response.status === 401) {
+    try {
+      response = await request(true);
+      if (response.status === 401) throw new Error('Session expired');
+    } catch {
+      await signOut().catch(() => {});
+      throw new Error('Please sign in again');
+    }
+  }
   const body = await response.json();
   if (!response.ok) throw new Error(body.error || 'Request failed');
   return body;

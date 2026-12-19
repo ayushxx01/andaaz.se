@@ -4,7 +4,7 @@ import { userPartitionKey, recipeKey, recipeObjectKeys } from '../src/utils/stor
 import { hasExpectedRecipeKeys } from '../src/config/dynamodb-schema.js';
 
 test('keys include the user and recipe boundaries', () => {
-  assert.deepEqual(userPartitionKey('dev-user-001'), { userId: 'dev-user-001' });
+  assert.deepEqual(userPartitionKey('user-1'), { userId: 'user-1' });
   assert.deepEqual(recipeKey('user-1', 'recipe-1'), { userId: 'user-1', recipeId: 'recipe-1' });
   const keys = recipeObjectKeys('user-1', 'recipe-1');
   assert.equal(keys.audio('webm'), 'users/user-1/recipe-1/audio.webm');

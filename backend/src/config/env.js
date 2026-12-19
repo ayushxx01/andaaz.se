@@ -18,7 +18,8 @@ const optionalText = z.preprocess(value => typeof value === 'string' && !value.t
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('production'),
-  AUTH_MODE: z.enum(['disabled', 'dev']).default('disabled'),
+  COGNITO_USER_POOL_ID: z.string().regex(/^[a-z0-9-]+_[A-Za-z0-9]+$/).optional(),
+  COGNITO_CLIENT_ID: z.string().regex(/^[A-Za-z0-9]+$/).optional(),
   PROCESSING_WORKER: z.enum(['enabled', 'disabled']).default('enabled'),
   PORT: z.coerce.number().int().min(1).max(65535).default(5001),
   FRONTEND_URL: z.url().default('http://localhost:5173'),
@@ -31,9 +32,6 @@ const schema = z.object({
   }),
   BEDROCK_MODEL_ID: optionalText,
   BEDROCK_MAX_COMPLETION_TOKENS: z.coerce.number().int().min(256).max(128000).default(16384),
-}).refine(value => value.AUTH_MODE !== 'dev' || value.NODE_ENV === 'development', {
-  message: 'AUTH_MODE=dev is only permitted with NODE_ENV=development',
-  path: ['AUTH_MODE'],
 });
 
 export const parseEnv = values => schema.parse(values);

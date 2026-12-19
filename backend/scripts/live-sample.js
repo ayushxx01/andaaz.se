@@ -7,10 +7,16 @@ if (process.argv[2] !== '--approve-aws-usage' || !process.argv[3] || !process.ar
 }
 
 const { processRecipe } = await import('../src/services/processing-service.js');
+const accessToken = process.env.COGNITO_ACCESS_TOKEN;
+if (!accessToken) {
+  console.error('Set COGNITO_ACCESS_TOKEN for the sample user.');
+  process.exit(1);
+}
 const base = 'http://127.0.0.1:' + (process.env.PORT || 5000) + '/api';
 async function request(path, body) {
-  const response = await fetch(base + path, body === undefined ? {} : {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  const headers = { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' };
+  const response = await fetch(base + path, body === undefined ? { headers } : {
+    method: 'POST', headers, body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error('Local API returned ' + response.status);
   return response.json();
@@ -43,7 +49,7 @@ try {
     if (result.processingStatus === 'REVIEW') {
       console.log('Timeline events:', result.timeline.length, 'Transcript words:', result.transcript.words.length);
       await fetch(base + '/recipes/' + item.recipeId + '/timeline', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
         body: JSON.stringify({ version: result.version, instructions: result.timeline
           .filter(e => e.type === 'instruction').map(({ id, content }) => ({ id, content })) }),
       }).then(response => { if (!response.ok) throw new Error('Save returned ' + response.status); });
