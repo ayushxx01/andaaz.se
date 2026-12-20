@@ -1,6 +1,6 @@
 import { fetchAuthSession, signOut } from 'aws-amplify/auth';
 
-const base = (import.meta.env.VITE_API_URL || 'http://localhost:5001').replace(/\/+$/, '');
+const base = (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5001' : '')).replace(/\/+$/, '');
 
 async function accessToken(forceRefresh = false) {
   const session = await fetchAuthSession({ forceRefresh });
@@ -10,6 +10,7 @@ async function accessToken(forceRefresh = false) {
 }
 
 export async function api(path, options = {}) {
+  if (!base) throw new Error('VITE_API_URL is not configured');
   async function request(forceRefresh = false) {
     const token = await accessToken(forceRefresh);
     return fetch(base + '/api' + path, {

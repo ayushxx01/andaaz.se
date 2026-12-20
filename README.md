@@ -101,4 +101,56 @@ npm --prefix backend run check:bedrock
 
 Recording, transcription, inference, storage and AWS requests can incur charges. The worker scans DynamoDB every 15 seconds while running.
 
-For production, build the frontend with `npm --prefix frontend run build` and start the backend with `npm --prefix backend start` after configuring the deployment environment and origins.
+## Production deployment
+
+Use Node.js 24 on both hosts. Configure the existing AWS resources and Cognito app client as described above. No deployment or resource provisioning is performed by these steps.
+
+### Render
+
+Create a **Web Service** from this repository with the following settings.
+
+| Setting | Value |
+| --- | --- |
+| Root directory | `backend` |
+| Runtime | Node |
+| Build command | `npm ci` |
+| Start command | `npm start` |
+| Health check path | `/api/health` |
+
+Set these environment variable names in Render. Keep secret values in Render's environment settings.
+
+| Variables | Configuration |
+| --- | --- |
+| `NODE_ENV` | Set to `production` |
+| `NODE_VERSION` | Set to `24.x` |
+| `FRONTEND_URL` | Exact HTTPS origin of the deployed frontend, without a path |
+| `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID` | Matching Cognito pool and public app client |
+| `AWS_REGION`, `S3_BUCKET_NAME`, `DYNAMODB_TABLE_NAME` | Existing AWS region, private bucket and table |
+| `BEDROCK_API_KEY`, `BEDROCK_BASE_URL`, `BEDROCK_MODEL_ID` | Bedrock Chat Completions configuration |
+| `PROCESSING_WORKER` | Set to `enabled` |
+| `BEDROCK_MAX_COMPLETION_TOKENS` | Optional extraction limit |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Backend-only credentials if using the environment credential provider |
+| `AWS_SESSION_TOKEN` | Also required for temporary environment credentials |
+
+Render supplies `PORT` automatically. The server binds to `0.0.0.0` in production. The AWS SDK uses its standard credential provider chain; never put credentials in frontend variables. See the AWS permissions above.
+
+The existing worker runs inside the web process, including deletion cleanup, and resumes discovery on startup. Use an always-on instance for continuous processing. [Render documents](https://render.com/docs/faq) that free web services spin down after inactivity. Worker scans and AWS operations incur usage charges.
+
+### Vercel
+
+Import the repository as a Vite project with these settings.
+
+| Setting | Value |
+| --- | --- |
+| Root directory | `frontend` |
+| Framework preset | Vite |
+| Node.js version | `24.x` |
+| Install command | `npm ci` |
+| Build command | `npm run build` |
+| Output directory | `dist` |
+
+Set `VITE_API_URL` to the public HTTPS Render service origin without `/api`, and set `VITE_COGNITO_USER_POOL_ID` and `VITE_COGNITO_CLIENT_ID` to the matching public Cognito identifiers. Vite embeds `VITE_` variables in the browser bundle. Never put secrets in them. Rebuild after changing these values. The production build rejects missing or local API URLs.
+
+The checked-in `frontend/vercel.json` provides the [SPA fallback](https://vercel.com/docs/errors/not_found). Set `FRONTEND_URL` on Render to the final Vercel or custom domain origin. Preview domains need their own matching backend CORS configuration. Also allow the deployed frontend origin in the S3 bucket CORS configuration described above.
+
+After deployment, check `/api/health`, sign in, and verify a recipe workflow manually. Render's [port binding requirements](https://render.com/docs/web-services) apply to the web service.
