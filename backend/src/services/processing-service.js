@@ -4,6 +4,7 @@ import { readJson, writeJson } from './media-service.js';
 import { extractInstructions } from './bedrock-service.js';
 import { buildTimeline } from './timeline-service.js';
 import { recipeObjectKeys } from '../utils/storage-keys.js';
+import { finishDeletion } from './deletion-service.js';
 
 const leaseMs = 30 * 60 * 1000;
 let running = false;
@@ -63,13 +64,16 @@ export async function processRecipe(userId, recipeId) {
   }
 }
 
-export async function tickWorker() {
+export async function tickWorker(processingEnabled = true) {
   if (running) return;
   running = true;
   try {
-    for (const key of await activeRecipes()) {
+    const statuses = processingEnabled ? ['TRANSCRIBING', 'EXTRACTING', 'DELETING'] : ['DELETING'];
+    for (const key of await activeRecipes(statuses)) {
       try {
-        await processRecipe(key.userId, key.recipeId);
+        const item = await getRecipe(key.userId, key.recipeId, { worker: true });
+        if (item.processingStatus === 'DELETING') await finishDeletion(item);
+        else if (processingEnabled) await processRecipe(key.userId, key.recipeId);
       } catch (error) {
         console.error('Recipe worker item failed:', error.name);
       }
@@ -79,8 +83,8 @@ export async function tickWorker() {
   }
 }
 
-export function startWorker() {
-  const tick = () => tickWorker().catch(error => console.error('Recipe worker discovery failed:', error.name));
+export function startWorker(processingEnabled = true) {
+  const tick = () => tickWorker(processingEnabled).catch(error => console.error('Recipe worker discovery failed:', error.name));
   void tick();
   const timer = setInterval(tick, 15000);
   timer.unref();

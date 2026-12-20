@@ -19,6 +19,10 @@ export function createApp({ verifier = createCognitoVerifier() } = {}) {
   app.get('/api/recipes', recipes.list);
   app.post('/api/recipes', recipes.create);
   app.get('/api/recipes/:id', recipes.details);
+  app.delete('/api/recipes/:id', recipes.destroy);
+  app.post('/api/recipes/:id/cover/uploads', recipes.prepareCoverUpload);
+  app.put('/api/recipes/:id/cover', recipes.changeCover);
+  app.delete('/api/recipes/:id/cover', recipes.clearCover);
   app.post('/api/recipes/:id/uploads', recipes.prepareUpload);
   app.post('/api/recipes/:id/submit', recipes.submit);
   app.post('/api/recipes/:id/retry', recipes.retry);
