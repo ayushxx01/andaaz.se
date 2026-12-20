@@ -72,6 +72,17 @@ test('access tokens are verified and recipe reads are isolated by subject', asyn
       assert.equal(response.status, 404);
       assert.deepEqual(calls.at(-1).Key, { userId: 'user-a', recipeId: 'recipe-b' });
     }
+    for (const [suffix, method, body] of [
+      ['', 'DELETE'], ['/cover', 'DELETE'], ['/cover', 'PUT', { cueId: 'cue-b' }],
+      ['/cover/uploads', 'POST', { type: 'image/jpeg', size: 100 }],
+    ]) {
+      const response = await fetch(base + '/api/recipes/recipe-b' + suffix + '?userId=user-b', {
+        method, headers: { Authorization: 'Bearer ' + token(), 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      assert.equal(response.status, 404);
+      assert.deepEqual(calls.at(-1).Key, { userId: 'user-a', recipeId: 'recipe-b' });
+    }
     assert.equal((await request('/api/recipes/recipe-b', token({ sub: 'user-b' }))).status, 200);
     assert.deepEqual(calls.at(-1).Key, { userId: 'user-b', recipeId: 'recipe-b' });
     assert.equal((await request('/api/recipes?userId=user-b', token())).status, 200);

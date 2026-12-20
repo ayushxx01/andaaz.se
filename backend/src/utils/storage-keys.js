@@ -18,6 +18,11 @@ export function recipeObjectKeys(userId, recipeId) {
   const key = recipeKey(userId, recipeId);
   const prefix = 'users/' + key.userId + '/' + key.recipeId;
   return {
+    prefix: prefix + '/',
+    cover: (id, extension) => {
+      if (!['jpg', 'png', 'webp'].includes(extension)) throw new TypeError('Invalid cover format');
+      return prefix + '/covers/' + segment(id, 'coverId') + '.' + extension;
+    },
     audio: extension => {
       if (!['webm', 'ogg', 'mp4', 'wav'].includes(extension)) throw new TypeError('Invalid audio extension');
       return prefix + '/audio.' + extension;

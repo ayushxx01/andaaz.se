@@ -5,6 +5,9 @@ import { audioFormat, uploadUrl, downloadUrl, verifyObject, readJson } from '../
 import { retryRecipe } from '../services/processing-service.js';
 import { recipeObjectKeys } from '../utils/storage-keys.js';
 import { requireCondition } from '../utils/errors.js';
+import { coverUrl, prepareCover, setCover, removeCover, uploadLifetimeMs } from '../services/cover-service.js';
+import { beginDeletion } from '../services/deletion-service.js';
+import { env } from '../config/env.js';
 
 const createSchema = z.object({
   title: z.string().trim().max(200).default(''),
@@ -30,8 +33,12 @@ export async function create(req, res) {
 
 export async function list(req, res) {
   const recipes = await listRecipes(req.userId);
-  res.json(recipes.map(({ recipeId, title, processingStatus, createdAt, updatedAt }) =>
-    ({ recipeId, title, processingStatus, createdAt, updatedAt })));
+  const result = await Promise.all(recipes.filter(item => item.processingStatus !== 'DELETING').map(async item => {
+    const { recipeId, title, processingStatus, createdAt, updatedAt, deleteAfter } = item;
+    return { recipeId, title, processingStatus, createdAt, updatedAt, deleteAfter,
+      coverUrl: processingStatus === 'DELETING' ? null : await coverUrl(item) };
+  }));
+  res.json(result);
 }
 
 function planFor(item) {
@@ -71,6 +78,9 @@ export async function prepareUpload(req, res) {
       audioFormat: format, transcriptKey: keys.normalizedTranscript, cues, processingStatus: 'UPLOADING',
     });
   }
+  item = await updateRecipe(item, {
+    uploadExpiresAt: Math.max(item.uploadExpiresAt || 0, Date.now() + uploadLifetimeMs),
+  });
   res.json(await signedPlan(item));
 }
 
@@ -90,12 +100,43 @@ export async function submit(req, res) {
 
 export async function details(req, res) {
   const item = await getRecipe(req.userId, req.params.id);
+  if (item.processingStatus === 'DELETING') return res.json({
+    recipeId: item.recipeId, title: item.title, processingStatus: item.processingStatus,
+    deleteAfter: item.deleteAfter, timeline: [], cues: [], transcript: null, audioUrl: null, coverUrl: null,
+  });
   const available = ['TRANSCRIBING', 'EXTRACTING', 'REVIEW', 'READY', 'FAILED'].includes(item.processingStatus);
   const timeline = await loadTimeline(item);
   const cues = available ? await Promise.all(item.cues.map(async cue =>
     ({ ...cue, url: await downloadUrl(cue.imageKey) }))) : [];
   const transcript = ['REVIEW', 'READY'].includes(item.processingStatus) ? await readJson(item.transcriptKey) : null;
-  res.json({ ...item, timeline, cues, transcript, audioUrl: available && item.audioKey ? await downloadUrl(item.audioKey) : null });
+  res.json({ ...item, timeline, cues, transcript, coverUrl: await coverUrl(item),
+    audioUrl: available && item.audioKey ? await downloadUrl(item.audioKey) : null });
+}
+
+export async function destroy(req, res) {
+  requireCondition(Boolean(env.S3_BUCKET_NAME), 503, 'Storage is not configured');
+  const item = await beginDeletion(await getRecipe(req.userId, req.params.id));
+  res.status(202).json({ scheduled: true, deleteAfter: item.deleteAfter });
+}
+
+export async function prepareCoverUpload(req, res) {
+  const input = z.object({ type: z.string(), size: z.number().int() }).strict().parse(req.body);
+  const item = await getRecipe(req.userId, req.params.id);
+  res.json(await prepareCover(item, input));
+}
+
+export async function changeCover(req, res) {
+  const selection = z.union([
+    z.object({ cueId: z.string().regex(/^[A-Za-z0-9_-]+$/) }).strict(),
+    z.object({ uploadId: z.string().regex(/^[A-Za-z0-9_-]+$/) }).strict(),
+  ]).parse(req.body);
+  await setCover(await getRecipe(req.userId, req.params.id), selection);
+  res.json({ updated: true });
+}
+
+export async function clearCover(req, res) {
+  await removeCover(await getRecipe(req.userId, req.params.id));
+  res.json({ updated: true });
 }
 
 export async function save(req, res) {

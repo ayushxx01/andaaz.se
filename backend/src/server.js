@@ -10,8 +10,9 @@ const host = env.NODE_ENV === 'development' ? '127.0.0.1' : undefined;
 const server = app.listen(env.PORT, host, () => {
   console.log('Backend listening on http://localhost:' + env.PORT);
 });
-const stopWorker = env.PROCESSING_WORKER === 'enabled' &&
-  env.DYNAMODB_TABLE_NAME && env.S3_BUCKET_NAME && isBedrockConfigured() ? startWorker() : () => {};
+const processingEnabled = env.PROCESSING_WORKER === 'enabled' && isBedrockConfigured();
+const stopWorker = env.DYNAMODB_TABLE_NAME && env.S3_BUCKET_NAME
+  ? startWorker(processingEnabled) : () => {};
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => { stopWorker(); server.close(); });
